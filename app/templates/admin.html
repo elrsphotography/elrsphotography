@@ -5,12 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='uploads/logo.png') }}?v=2">
     <title>Admin Dashboard - ELRS Photography</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script>
-        tailwind.config = {
-            darkMode: 'class',
-        }
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark')
         } else {
@@ -255,7 +252,7 @@
         </div>
     </div>
 
-<!-- JavaScript Handlers -->
+    <!-- JavaScript Handlers -->
     <script>
         function toggleTheme() {
             document.documentElement.classList.toggle('dark');
@@ -278,17 +275,11 @@
             });
         }
 
-        // --- BACKGROUND SYNC POLLING LOGIC ---
-        let syncPollInterval = null;
-
+        // --- NEW: Sync Modal Logic with Smart Link Parser ---
         function openSyncModal(specialId) {
             const form = document.getElementById('sync-form');
-            form.dataset.specialId = specialId; // Store the ID on the form
-            document.getElementById('sync-folder-input').value = ''; 
-            
-            const btn = document.getElementById('sync-submit-btn');
-            btn.innerHTML = 'Execute Sync';
-            btn.disabled = false;
+            form.action = `/downloads/zip/${specialId}`; // Dynamically route to correct client
+            document.getElementById('sync-folder-input').value = ''; // clear previous inputs
             
             const modal = document.getElementById('sync-modal');
             modal.classList.remove('hidden');
@@ -296,86 +287,32 @@
         }
 
         function closeSyncModal() {
-            if(syncPollInterval) clearInterval(syncPollInterval);
             const modal = document.getElementById('sync-modal');
             modal.classList.add('hidden');
             modal.classList.remove('flex');
         }
 
-        // Handle the submission asynchronously
-        document.getElementById('sync-form').addEventListener('submit', async function(e) {
-            e.preventDefault(); // Stop standard form submission
-            
+        // Smart parser intercepts form submission to extract clean ID from raw URL
+        document.getElementById('sync-form').addEventListener('submit', function(e) {
             const btn = document.getElementById('sync-submit-btn');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Syncing...';
+            btn.disabled = true;
+
             const input = document.getElementById('sync-folder-input');
-            const specialId = this.dataset.specialId;
             let val = input.value.trim();
             
             // Extract Google Drive ID if the user pasted a full URL
             const urlMatch = val.match(/folders\/([a-zA-Z0-9_-]+)/);
             if (urlMatch && urlMatch[1]) {
-                val = urlMatch[1];
+                input.value = urlMatch[1];
             } else if (val.includes('?id=')) {
                 const queryMatch = val.match(/\?id=([a-zA-Z0-9_-]+)/);
                 if (queryMatch && queryMatch[1]) {
-                    val = queryMatch[1];
+                    input.value = queryMatch[1];
                 }
             }
-
-            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> Initializing...';
-            btn.disabled = true;
-
-            const formData = new FormData();
-            formData.append('target_folder_id', val);
-
-            try {
-                // 1. Tell the backend to start the background thread
-                const response = await fetch(`/downloads/zip/${specialId}`, {
-                    method: 'POST',
-                    body: formData
-                });
-
-                if (response.ok) {
-                    // 2. Start checking the status every 2 seconds
-                    syncPollInterval = setInterval(() => checkSyncStatus(specialId, btn), 2000);
-                } else {
-                    throw new Error("Failed to start sync");
-                }
-            } catch (err) {
-                btn.innerHTML = "Error Starting. Try Again.";
-                btn.disabled = false;
-            }
+            // If neither match, we assume they pasted a raw ID directly. Allow it to submit.
         });
-
-        // Function to Ping the Backend Status Endpoint
-        async function checkSyncStatus(specialId, btnElement) {
-            try {
-                const res = await fetch(`/downloads/sync-status/${specialId}`);
-                const data = await res.json();
-
-                if (data.status === 'PROCESSING') {
-                    // Update the button text to show live progress
-                    btnElement.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin mr-2"></i> ${data.message}`;
-                } 
-                else if (data.status === 'COMPLETED') {
-                    clearInterval(syncPollInterval);
-                    btnElement.innerHTML = '<i class="fa-solid fa-check mr-2"></i> Sync Complete!';
-                    btnElement.classList.add('bg-green-600', 'text-white');
-                    
-                    // Open the newly created Drive folder in a new tab
-                    window.open(data.link, '_blank');
-                    setTimeout(() => closeSyncModal(), 2000);
-                } 
-                else if (data.status === 'ERROR') {
-                    clearInterval(syncPollInterval);
-                    alert(`Sync Failed: ${data.message}`);
-                    btnElement.innerHTML = 'Execute Sync';
-                    btnElement.disabled = false;
-                }
-            } catch (err) {
-                console.error("Polling error", err);
-            }
-        }
     </script>
 </body>
 </html>

@@ -11,35 +11,7 @@
     <!-- Inter for ultra-minimalist details, Playfair for high-fashion headings -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet">
     
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        serif: ['Playfair Display', 'serif'],
-                    },
-                    colors: {
-                        // A much starker, richer monochrome palette
-                        mono: {
-                            100: '#f5f5f5',
-                            300: '#cccccc',
-                            500: '#808080',
-                            700: '#333333',
-                            900: '#1a1a1a',
-                            black: '#0a0a0a', // True deep black
-                            white: '#ffffff'  // Pure absolute white
-                        }
-                    },
-                    letterSpacing: {
-                        'widest-xl': '0.3em',
-                    }
-                }
-            }
-        }
-    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
     <style>
         /* Invisible Film Grain Overlay for Rich Texture */
         .film-grain {

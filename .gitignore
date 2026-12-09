@@ -6,7 +6,7 @@ venv/
 
 # Google Credentials
 credentials.json
-
+node_modules/
 # Python
 __pycache__/
 *.pyc

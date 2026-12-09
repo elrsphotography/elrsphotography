@@ -1,0 +1,12 @@
+{
+  "name": "elrs-photography",
+  "private": true,
+  "scripts": {
+    "build:css": "npm run build:landing && npm run build:app",
+    "build:landing": "tailwindcss -c tailwind.landing.config.js -i ./app/static/src/input.css -o ./app/static/css/landing.css --minify",
+    "build:app": "tailwindcss -c tailwind.config.js -i ./app/static/src/input.css -o ./app/static/css/app.css --minify"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
