@@ -4,7 +4,6 @@ import re
 import uuid
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app, session
 from pymongo import MongoClient
-from bson.objectid import ObjectId
 from app.blueprints.auth import login_required
 
 admin_bp = Blueprint("admin", __name__)
@@ -31,7 +30,7 @@ def get_service_account_email():
                 return json.load(f).get("client_email", "Email not found in credentials.json")
         except Exception:
             pass
-            
+
     return "credentials.json not configured"
 
 def extract_folder_id(url_or_id):
@@ -56,13 +55,14 @@ def admin_dashboard():
     clients_col = db["clients"]
     selections_col = db["selections"]
 
-    # Fetch all clients
+    # Fetch all clients in the saved order (new clients go to the bottom)
     clients = list(clients_col.find())
-    
+    clients.sort(key=lambda c: c.get("sort_order", float("inf")))
+
     # Calculate stats
     total_clients = len(clients)
     total_events = sum(len(c.get("events", [])) for c in clients)
-    
+
     # Map selection counts to clients and events
     selections_raw = list(selections_col.find())
     selection_map = {}
@@ -106,8 +106,8 @@ def add_client():
     if not special_id or not client_name:
         flash("Special ID and Client Name are required.", "error")
         return redirect(url_for("admin.admin_dashboard"))
-        
-    # NEW: Prevent URLs, spaces, or special characters in the ID
+
+    # Prevent URLs, spaces, or special characters in the ID
     if not special_id.isalnum():
         flash("Special ID must contain ONLY letters and numbers (no spaces, links, or symbols).", "error")
         return redirect(url_for("admin.admin_dashboard"))
@@ -130,14 +130,48 @@ def add_client():
     flash(f"Client '{client_name}' ({special_id}) created successfully!", "success")
     return redirect(url_for("admin.admin_dashboard"))
 
+
 @admin_bp.route("/client/delete/<path:special_id>", methods=["POST"])
 @login_required
 def delete_client(special_id):
     db = get_db()
     db["clients"].delete_one({"special_id": special_id})
     db["selections"].delete_many({"special_id": special_id})
-    flash(f"Client and associated selections removed.", "success")
+    flash("Client and associated selections removed.", "success")
     return redirect(url_for("admin.admin_dashboard"))
+
+
+@admin_bp.route("/client/reorder", methods=["POST"])
+@login_required
+def reorder_clients():
+    order = (request.get_json(silent=True) or {}).get("order")
+    if not isinstance(order, list):
+        return jsonify({"ok": False}), 400
+
+    clients_col = get_db()["clients"]
+    for position, special_id in enumerate(order):
+        clients_col.update_one({"special_id": str(special_id)}, {"$set": {"sort_order": position}})
+    return jsonify({"ok": True})
+
+
+@admin_bp.route("/event/reorder", methods=["POST"])
+@login_required
+def reorder_events():
+    data = request.get_json(silent=True) or {}
+    order = data.get("order")
+    if not isinstance(order, list):
+        return jsonify({"ok": False}), 400
+
+    clients_col = get_db()["clients"]
+    client = clients_col.find_one({"special_id": str(data.get("special_id", ""))})
+    if not client:
+        return jsonify({"ok": False}), 404
+
+    positions = {event_id: i for i, event_id in enumerate(map(str, order))}
+    # Any event missing from the list is kept, at the end
+    events = sorted(client.get("events", []), key=lambda e: positions.get(e["event_id"], len(positions)))
+    clients_col.update_one({"_id": client["_id"]}, {"$set": {"events": events}})
+    return jsonify({"ok": True})
 
 
 @admin_bp.route("/event/add", methods=["POST"])

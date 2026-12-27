@@ -4,6 +4,7 @@ from flask import Blueprint, current_app, flash, redirect, url_for, request, jso
 from pymongo import MongoClient
 from app.services.drive_service import get_drive_service
 from googleapiclient.errors import HttpError
+from app.blueprints.auth import login_required
 
 downloads_bp = Blueprint("downloads", __name__)
 
@@ -140,30 +141,41 @@ def run_background_sync(app_context, special_id_clean, target_folder_id):
 # ENDPOINTS
 # ==========================================
 @downloads_bp.route("/zip/<special_id>", methods=["POST"])
+@login_required
 def sync_to_drive(special_id):
     special_id_clean = special_id.strip().upper()
     target_folder_id = request.form.get("target_folder_id", "").strip()
-    
+
     if not target_folder_id:
         return jsonify({"error": "Destination folder link required."}), 400
 
-    # Execute the heavy lifting in a background thread
+    db = get_db()
+    # Clear the previous result so the dashboard doesn't report an old sync
+    result = db["clients"].update_one(
+        {"special_id": special_id_clean},
+        {"$set": {"sync_status": "PROCESSING", "sync_msg": "Starting...", "sync_link": ""}}
+    )
+    if not result.matched_count:
+        return jsonify({"error": "Client not found"}), 404
+
     app = current_app._get_current_object()
     thread = threading.Thread(target=run_background_sync, args=(app.app_context(), special_id_clean, target_folder_id))
     thread.start()
 
     return jsonify({"status": "started"})
 
+
 @downloads_bp.route("/sync-status/<special_id>", methods=["GET"])
+@login_required
 def sync_status(special_id):
     """Endpoint for the frontend to poll the background progress."""
     special_id_clean = special_id.strip().upper()
     db = get_db()
     client = db["clients"].find_one({"special_id": special_id_clean})
-    
+
     if not client:
         return jsonify({"error": "Client not found"}), 404
-        
+
     return jsonify({
         "status": client.get("sync_status", "IDLE"),
         "message": client.get("sync_msg", ""),
